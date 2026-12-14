@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recycling Sorter</title>
+  <style>
+    body{font-family:Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 18px;color:#20252b}
+    .panel{border:1px solid #ddd;border-radius:12px;padding:22px;margin:18px 0}
+    button{background:#176b45;color:white;border:0;padding:11px 18px;border-radius:7px;cursor:pointer}
+    .error{color:#a32020;background:#fff0f0;padding:12px;border-radius:7px}
+    .result{background:#f2f8f4;padding:18px;border-radius:10px}
+    .muted{color:#5d6670;font-size:.95rem}
+    li{margin:6px 0}
+  </style>
+</head>
+<body>
+  <h1>Recycling Sorter</h1>
+  <p class="muted">Upload one JPG, JPEG or PNG image (maximum 8 MB).</p>
+  <div class="panel">
+    <form method="post" enctype="multipart/form-data">
+      <label for="image">Choose an image:</label><br><br>
+      <input id="image" name="image" type="file" accept=".jpg,.jpeg,.png" required>
+      <br><br><button type="submit">Classify image</button>
+    </form>
+  </div>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if result %}
+    <section class="result">
+      <h2>Prediction: {{ result.prediction }}</h2>
+      <p><strong>Confidence: {{ "%.2f"|format(result.confidence_percent) }}%</strong></p>
+      <p class="muted">File: {{ result.filename }} · Model inference: {{ result.inference_ms }} ms (CPU)</p>
+      <h3>Class probabilities</h3>
+      <ul>
+      {% for label, probability in result.probabilities.items() %}
+        <li>{{ label }}: {{ "%.3f"|format(probability) }}</li>
+      {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+  <div class="panel">
+    <strong>Purpose and limitation</strong>
+    <p>This is an educational image-classification prototype trained on the six TrashNet waste categories.
+    It predicts the closest learned category from a single image. It does not verify local recycling rules,
+    identify material composition with certainty, or replace human inspection.</p>
+  </div>
+</body>
+</html>
