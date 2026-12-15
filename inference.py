@@ -1,58 +1,94 @@
+
 from pathlib import Path
 from io import BytesIO
 import time
+
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from PIL import Image, UnidentifiedImageError
 from torchvision import models, transforms
+
 
 class RecyclingSorter:
     def __init__(self, checkpoint_path):
         self.device = torch.device("cpu")
         checkpoint_path = Path(checkpoint_path)
+
         if not checkpoint_path.is_file():
-            raise FileNotFoundError(f"Model checkpoint not found: {checkpoint_path}")
-        with checkpoint_path.open("rb") as f:
-            if b"git-lfs.github.com/spec" in f.readline(100):
-                raise RuntimeError("Render downloaded only the Git LFS pointer, not the real .pth checkpoint.")
-        checkpoint = torch.load(checkpoint_path, map_location=self.device)
+            raise FileNotFoundError(
+                f"Model not found: {checkpoint_path}"
+            )
+
+        checkpoint = torch.load(
+            checkpoint_path,
+            map_location="cpu",
+            weights_only=False
+        )
+
         self.class_names = checkpoint["class_names"]
-        self.model = models.resnet18(weights=None)
-        self.model.fc = nn.Linear(self.model.fc.in_features, len(self.class_names))
+        self.image_size = int(checkpoint.get("image_size", 224))
+
+        self.model = models.mobilenet_v3_small(weights=None)
+
+        self.model.classifier[3] = nn.Linear(
+            self.model.classifier[3].in_features,
+            len(self.class_names)
+        )
+
         self.model.load_state_dict(checkpoint["model_state_dict"])
-        self.model.to(self.device).eval()
+        self.model.eval()
+
         self.transform = transforms.Compose([
-            transforms.Resize((224, 224)),
+            transforms.Resize((self.image_size, self.image_size)),
             transforms.ToTensor(),
-            transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
+            transforms.Normalize(
+                [0.485, 0.456, 0.406],
+                [0.229, 0.224, 0.225]
+            )
         ])
 
     def predict_bytes(self, image_bytes):
         try:
-            with Image.open(BytesIO(image_bytes)) as im:
-                tensor = self.transform(im.convert("RGB")).unsqueeze(0).to(self.device)
+            with Image.open(BytesIO(image_bytes)) as image:
+                image = image.convert("RGB")
+                tensor = self.transform(image).unsqueeze(0)
+
         except (UnidentifiedImageError, OSError, ValueError):
-            raise ValueError("Camera image is not readable. Capture it again.")
+            raise ValueError("Invalid image. Please capture again.")
+
         start = time.perf_counter()
+
         with torch.inference_mode():
-            probs = F.softmax(self.model(tensor), dim=1)[0]
+            output = self.model(tensor)
+            probabilities = torch.softmax(output, dim=1)[0]
+
         elapsed = (time.perf_counter() - start) * 1000
-        scores = {name: round(float(probs[i]), 6) for i, name in enumerate(self.class_names)}
-        idx = int(torch.argmax(probs))
-        label = self.class_names[idx]
+
+        index = int(torch.argmax(probabilities).item())
+        prediction = self.class_names[index]
+
         guidance = {
-            "cardboard": "Paper and cardboard recycling",
-            "paper": "Paper recycling",
-            "plastic": "Check local plastic packaging recycling rules",
-            "glass": "Glass recycling",
-            "metal": "Metal packaging recycling",
-            "trash": "General waste — check local guidance"
+            "cardboard": "Place in the cardboard recycling bin.",
+            "glass": "Place in the glass recycling bin.",
+            "metal": "Place in the metal packaging recycling bin.",
+            "paper": "Place in the paper recycling bin.",
+            "plastic": "Check local recycling rules for plastic.",
+            "trash": "Place in the general waste bin."
         }
+
+        scores = {
+            name: round(float(probabilities[i]) * 100, 2)
+            for i, name in enumerate(self.class_names)
+        }
+
         return {
-            "prediction": label,
-            "confidence_percent": round(float(probs[idx]) * 100, 2),
+            "prediction": prediction,
+            "confidence_percent": round(
+                float(probabilities[index]) * 100, 2
+            ),
             "probabilities": scores,
-            "sorting_guidance": guidance.get(label.lower(), "Check local recycling guidance"),
+            "sorting_guidance": guidance.get(
+                prediction, "Check local recycling guidance."
+            ),
             "inference_ms": round(elapsed, 2)
         }
