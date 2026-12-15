@@ -1,60 +1,70 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live Camera Recycling Sorter</title>
 <style>
-*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f2f7f3;color:#1d2c22;margin:0;padding:22px}
-main{max-width:850px;margin:auto}header{text-align:center}h1{color:#176b45}
-.card{background:white;border:1px solid #d9e6dc;border-radius:15px;padding:18px;margin:16px 0}
-.stage{background:#111;border-radius:12px;min-height:220px;display:grid;place-items:center;overflow:hidden}
-video,img{width:100%;max-height:500px;object-fit:contain}img{display:none}.placeholder{color:white;text-align:center;padding:35px}
-button{padding:12px 16px;border:0;border-radius:8px;background:#176b45;color:white;font-weight:bold;margin:10px 7px 0 0;cursor:pointer}
-button.alt{background:#e5efe8;color:#17452e}button:disabled{opacity:.45}
-#status{min-height:24px;color:#52645a}.error{background:#fff0f0;color:#a11;padding:10px;border-radius:8px}
-#result{display:none;background:#eff8f1}.prediction{font-size:28px;font-weight:bold;color:#176b45;text-transform:capitalize}
-.bar{height:9px;background:#dce8df;border-radius:10px;overflow:hidden}.fill{height:100%;background:#26945d}
-.row{display:grid;grid-template-columns:90px 1fr 55px;gap:9px;align-items:center;margin:9px 0;font-size:14px}
-.note{color:#627067;font-size:14px;line-height:1.5}
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f2f7f3;color:#1d2c22;margin:0;padding:20px}
+main{max-width:900px;margin:auto}h1{text-align:center;color:#176b45}.card{background:white;border:1px solid #d9e6dc;border-radius:15px;padding:18px;margin:16px 0}
+.stage{position:relative;background:#111;border-radius:12px;overflow:hidden}video{display:block;width:100%;max-height:540px;object-fit:contain;background:#111;transform:scaleX(-1)}
+.overlay{position:absolute;left:12px;right:12px;bottom:12px;background:#000b;color:white;padding:12px;border-radius:9px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:8px;padding:12px 17px;background:#176b45;color:white;font-weight:bold;cursor:pointer}
+button.alt{background:#e8efe9;color:#17452e}button:disabled{opacity:.45;cursor:not-allowed}
+#status{background:#eef7f0;padding:10px;border-radius:8px;margin-top:12px}#error{color:#a32626;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#f4f8f5;padding:13px;border-radius:9px}.metric strong{display:block;font-size:1.2rem;margin-top:6px}
+.bars{display:grid;gap:8px}.barrow{display:grid;grid-template-columns:90px 1fr 50px;gap:8px;align-items:center;font-size:14px}
+.track{height:10px;background:#e5ece7;border-radius:8px;overflow:hidden}.fill{height:100%;background:#268657}
+small,.muted{color:#66736b}@media(max-width:600px){.grid{grid-template-columns:1fr}body{padding:10px}}
 </style></head><body><main>
-<header><h1>♻️ Recycling Sorter</h1><p>Live camera waste identification using your trained ResNet-18 model</p></header>
-<section class="card"><h2>1. Capture a waste item</h2><p class="note">Show one item clearly in good lighting.</p>
-<div class="stage"><video id="video" autoplay playsinline muted></video><img id="photo" alt="Captured waste item"><div id="placeholder" class="placeholder">Camera is off<br>Press Start camera</div></div>
-<canvas id="canvas" hidden></canvas><br>
-<button id="start">Start camera</button><button id="capture" class="alt" disabled>Capture item</button>
-<button id="retake" class="alt" disabled>Retake</button><button id="identify" disabled>Identify waste</button><button id="stop" class="alt" disabled>Stop camera</button>
-<p id="status" role="status" aria-live="polite"></p></section>
-<section id="result" class="card"><h2>2. Model prediction</h2><div id="prediction" class="prediction"></div>
-<p><b id="confidence"></b></p><p><b>Suggested sorting:</b> <span id="guidance"></span></p>
-<p class="note">Model inference: <span id="latency"></span> ms on server CPU.</p><h3>Class probabilities</h3><div id="scores"></div></section>
-<section class="card"><h3>About this prototype</h3><p class="note">The camera captures one still image and sends it to Flask, which runs your trained ResNet-18 checkpoint. It predicts one class for the whole image; it does not detect multiple objects or physically move waste. Follow your local council's recycling rules.</p></section>
-</main>
-<script>
-const v=document.getElementById('video'),p=document.getElementById('photo'),c=document.getElementById('canvas');
-const statusEl=document.getElementById('status');let stream=null,dataUrl=null;
-const el=id=>document.getElementById(id);
-function say(s,err=false){statusEl.textContent=s;statusEl.className=err?'error':''}
-function live(){v.style.display='block';p.style.display='none';el('placeholder').style.display='none'}
-function stopStream(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;el('start').disabled=false;el('capture').disabled=true;el('stop').disabled=true}
-el('start').onclick=async()=>{try{
-if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera needs HTTPS and a supported browser.');
-stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-v.srcObject=stream;await v.play();live();el('start').disabled=true;el('capture').disabled=false;el('stop').disabled=false;say('Camera ready. Place one waste item in view.');
-}catch(e){say('Camera access failed. Allow camera permission and try again. '+e.message,true)}};
-el('capture').onclick=()=>{if(!v.videoWidth)return say('Wait for the camera to start.',true);
-const scale=Math.min(1,1280/v.videoWidth);c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);
-c.getContext('2d').drawImage(v,0,0,c.width,c.height);dataUrl=c.toDataURL('image/jpeg',.82);p.src=dataUrl;
-v.style.display='none';p.style.display='block';el('capture').disabled=true;el('retake').disabled=false;el('identify').disabled=false;say('Image captured. Press Identify waste.')};
-el('retake').onclick=()=>{dataUrl=null;live();el('capture').disabled=false;el('retake').disabled=true;el('identify').disabled=true;el('result').style.display='none';say('Ready to capture again.')};
-el('identify').onclick=async()=>{if(!dataUrl)return;el('identify').disabled=true;say('Sending image to your trained ResNet-18 model…');
-try{const r=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:dataUrl})});
-const d=await r.json();if(!r.ok)throw Error(d.error||'Prediction failed');
-el('prediction').textContent=d.prediction;el('confidence').textContent='Confidence: '+d.confidence_percent.toFixed(2)+'%';
-el('guidance').textContent=d.sorting_guidance;el('latency').textContent=d.inference_ms;
-const scores=el('scores');scores.replaceChildren();Object.entries(d.probabilities).sort((a,b)=>b[1]-a[1]).forEach(([name,val])=>{
-const row=document.createElement('div');row.className='row';const label=document.createElement('span');label.textContent=name;
-const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('div');fill.className='fill';fill.style.width=(val*100)+'%';bar.append(fill);
-const pct=document.createElement('span');pct.textContent=(val*100).toFixed(1)+'%';row.append(label,bar,pct);scores.append(row)});
-el('result').style.display='block';say('Identification complete.');
-}catch(e){say(e.message,true)}finally{el('identify').disabled=false}};
-el('stop').onclick=()=>{stopStream();dataUrl=null;p.style.display='none';el('placeholder').style.display='block';el('retake').disabled=true;el('identify').disabled=true;el('result').style.display='none';say('Camera stopped.')};
-window.addEventListener('pagehide',stopStream);
+<h1>♻️ Recycling Sorter</h1><p style="text-align:center">Live waste classification using your trained ResNet-18 model</p>
+<section class="card"><h2>Live camera classification</h2>
+<p class="muted">Show one waste item clearly. The model will automatically update its prediction while the camera is running.</p>
+<div class="stage"><video id="video" autoplay muted playsinline></video><div class="overlay" id="overlay">Waiting for camera…</div></div>
+<canvas id="canvas" hidden></canvas>
+<div class="controls"><button id="start">Start camera</button><button id="stop" class="alt" disabled>Stop camera</button></div>
+<div id="status">Camera is stopped. Select Start camera to begin.</div><div id="error"></div></section>
+<section class="card"><h2>Latest prediction</h2><div class="grid">
+<div class="metric">Waste category<strong id="prediction">—</strong></div>
+<div class="metric">Confidence<strong id="confidence">—</strong></div>
+<div class="metric">Suggested sorting<strong id="guidance">—</strong></div>
+<div class="metric">Processing time<strong id="latency">—</strong></div></div>
+<h3>Class probabilities</h3><div id="scores" class="bars"><small>Predictions will appear here.</small></div></section>
+<p class="muted"><small>One frame is analyzed at a time. This model classifies the whole frame and does not locate multiple objects. Follow local recycling rules.</small></p>
+</main><script>
+const video=document.getElementById("video"),canvas=document.getElementById("canvas"),ctx=canvas.getContext("2d");
+const startBtn=document.getElementById("start"),stopBtn=document.getElementById("stop");
+let stream=null,timer=null,busy=false,stopped=true;
+const statusEl=document.getElementById("status"),errorEl=document.getElementById("error");
+function scores(data){const box=document.getElementById("scores");box.innerHTML="";
+ if(!data||typeof data!=="object"){box.textContent="No probability details returned.";return;}
+ Object.entries(data).sort((a,b)=>Number(b[1])-Number(a[1])).forEach(([name,value])=>{
+ const p=Math.max(0,Math.min(100,Number(value)<=1?Number(value)*100:Number(value)));
+ const row=document.createElement("div");row.className="barrow";
+ const label=document.createElement("span");label.textContent=name;
+ const track=document.createElement("div");track.className="track";
+ const fill=document.createElement("div");fill.className="fill";fill.style.width=p+"%";track.appendChild(fill);
+ const pct=document.createElement("span");pct.textContent=p.toFixed(1)+"%";row.append(label,track,pct);box.appendChild(row);
+ });}
+async function classifyFrame(){if(busy||stopped||!stream||video.readyState<2)return;busy=true;
+ try{const w=video.videoWidth||640,h=video.videoHeight||480,scale=Math.min(1,480/w,360/h);
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);
+ const image=canvas.toDataURL("image/jpeg",0.68);statusEl.textContent="Analyzing live video frame…";
+ const res=await fetch("/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image})});
+ if(!res.ok)throw new Error("Prediction server returned HTTP "+res.status);
+ const r=await res.json();
+ document.getElementById("prediction").textContent=r.prediction||"Unknown";
+ document.getElementById("confidence").textContent=r.confidence_percent!=null?Number(r.confidence_percent).toFixed(1)+"%":"—";
+ document.getElementById("guidance").textContent=r.sorting_guidance||"Check local recycling rules";
+ document.getElementById("latency").textContent=r.inference_ms!=null?Math.round(r.inference_ms)+" ms":"—";
+ document.getElementById("overlay").textContent=(r.prediction||"Unknown")+" · "+(r.confidence_percent!=null?Number(r.confidence_percent).toFixed(1)+"% confidence":"");
+ scores(r.probabilities);statusEl.textContent="Live classification active — updating automatically.";errorEl.textContent="";
+ }catch(e){errorEl.textContent=e.message||"Could not contact prediction server.";statusEl.textContent="Camera is running; retrying prediction…";}
+ finally{busy=false;}}
+async function startCamera(){errorEl.textContent="";
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});video.srcObject=stream;await video.play();
+ stopped=false;startBtn.disabled=true;stopBtn.disabled=false;document.getElementById("overlay").textContent="Camera started — looking for waste…";
+ statusEl.textContent="Automatic classification starting…";await classifyFrame();timer=setInterval(classifyFrame,1200);
+ }catch(e){errorEl.textContent="Camera could not start: "+e.message;statusEl.textContent="Allow camera permission and try again.";}}
+function stopCamera(){stopped=true;if(timer){clearInterval(timer);timer=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+ video.srcObject=null;startBtn.disabled=false;stopBtn.disabled=true;document.getElementById("overlay").textContent="Camera stopped";statusEl.textContent="Camera stopped.";}
+startBtn.addEventListener("click",startCamera);stopBtn.addEventListener("click",stopCamera);window.addEventListener("beforeunload",stopCamera);
 </script></body></html>
