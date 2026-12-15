@@ -4,7 +4,7 @@ from inference import RecyclingSorter
 import base64, binascii
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "model" / "recycling_sorter_resnet18_best.pth"
+MODEL_PATH = BASE_DIR / "model" / "recycling_sorter_mobilenetv3_small.pth"
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
 sorter = RecyclingSorter(MODEL_PATH)
