@@ -21,7 +21,7 @@ main{max-width:980px;margin:auto;padding:28px 18px 48px}.top{display:flex;align-
 </div>
 <div class="panel result">
 <h2>LIVE AI RESULT</h2><div class="category" id="category">Waiting for camera</div><div class="confidence" id="confidence">No detection yet</div><div class="bar"><span id="bar"></span></div>
-<div class="guidance"><b>Disposal guidance</b><p id="guidance">Start the camera to receive recycling guidance for the item in view.</p></div>
+<div class="guidance"><b>Disposal guidance</b><p id="guidance">Start the camera to receive recycling guidance for the item in view.</p><p id="confidenceNote" style="margin-top:10px;font-size:12px"></p><p id="alternatives" style="margin-top:10px;font-size:12px"></p></div>
 <div class="status" id="status"><strong>System:</strong> Checking model availability…</div>
 </div>
 </section><div class="footer">Live frame analysis · MobileNetV3-Small · Camera access stays under your control</div>
@@ -29,7 +29,7 @@ main{max-width:980px;margin:auto;padding:28px 18px 48px}.top{display:flex;align-
 <script>
 const video=document.getElementById('video'), startBtn=document.getElementById('start'),stopBtn=document.getElementById('stop');
 const dot=document.getElementById('dot'),liveText=document.getElementById('liveText'),placeholder=document.getElementById('placeholder');
-const category=document.getElementById('category'),confidence=document.getElementById('confidence'),bar=document.getElementById('bar'),guidance=document.getElementById('guidance'),statusBox=document.getElementById('status');
+const category=document.getElementById('category'),confidence=document.getElementById('confidence'),bar=document.getElementById('bar'),guidance=document.getElementById('guidance'),statusBox=document.getElementById('status'),confidenceNote=document.getElementById('confidenceNote'),alternatives=document.getElementById('alternatives');
 let stream=null,timer=null,busy=false,lastLabel='';
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
 function setStatus(msg){statusBox.innerHTML='<strong>System:</strong> '+msg;}
