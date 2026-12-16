@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10251d">
+<title>Recycling Sorter — Live Camera</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1712;--panel:#14251d;--line:#294536;--green:#8ce0a4;--muted:#a8b9ae}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#1c3b2b 0,transparent 38%),var(--bg);color:#f3f8f4;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:980px;margin:auto;padding:28px 18px 48px}.top{display:flex;align-items:center;gap:12px;margin-bottom:26px}.logo{width:46px;height:46px;border-radius:14px;background:#244c35;display:grid;place-items:center;font-size:25px}.eyebrow{color:var(--green);font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}h1{font-size:clamp(28px,5vw,42px);margin:4px 0 6px;letter-spacing:-.04em}.sub{color:var(--muted);margin:0;line-height:1.5}.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.8fr);gap:18px;margin-top:24px}.panel{background:linear-gradient(160deg,#172c22,#101e17);border:1px solid var(--line);border-radius:22px;padding:16px;box-shadow:0 18px 50px #0003}.camhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}.dot{width:8px;height:8px;border-radius:50%;background:#77877d}.dot.on{background:#ff6565;box-shadow:0 0 0 5px #ff656522;animation:pulse 1.4s infinite}@keyframes pulse{50%{opacity:.45}}.screen{position:relative;background:#050907;border-radius:16px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}.screen video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.placeholder{position:absolute;text-align:center;padding:24px;color:var(--muted);max-width:290px}.placeholder b{display:block;color:#eef7f0;margin-bottom:7px;font-size:17px}.controls{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}button{border:0;border-radius:12px;padding:13px 17px;font-weight:750;font-size:14px;cursor:pointer}.primary{background:var(--green);color:#0b2114}.secondary{background:#253b2e;color:#eaf4ec;border:1px solid #3b5945}button:disabled{opacity:.45;cursor:not-allowed}.hint{font-size:12px;color:var(--muted);line-height:1.5;margin:12px 2px 0}.result{display:flex;flex-direction:column;min-height:100%}.result h2{font-size:15px;color:var(--muted);font-weight:600;margin:2px 0 18px}.category{font-size:clamp(28px,4vw,38px);font-weight:850;letter-spacing:-.04em;text-transform:capitalize;overflow-wrap:anywhere;margin:4px 0}.confidence{color:var(--green);font-weight:750;font-size:14px;margin:6px 0 20px}.bar{height:8px;border-radius:20px;background:#26392d;overflow:hidden}.bar span{display:block;height:100%;width:0;background:var(--green);border-radius:20px;transition:width .25s}.guidance{border-top:1px solid var(--line);margin-top:24px;padding-top:18px}.guidance b{display:block;margin-bottom:7px}.guidance p{margin:0;color:var(--muted);line-height:1.55}.status{margin-top:auto;padding-top:22px;font-size:13px;color:var(--muted);line-height:1.5}.status strong{color:#eaf4ec}.footer{text-align:center;color:#82968a;font-size:12px;margin-top:20px}@media(max-width:720px){.layout{grid-template-columns:1fr}.result{min-height:280px}.panel{padding:13px}main{padding:22px 13px 36px}}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="logo">♻️</div><div><div class="eyebrow">Smart waste recognition</div><h1>Recycling Sorter</h1><p class="sub">Point your camera at an item. The AI checks the live video feed and identifies the waste.</p></div></header>
+<section class="layout">
+<div class="panel">
+<div class="camhead"><b>Live camera</b><div class="live"><span class="dot" id="dot"></span><span id="liveText">Camera off</span></div></div>
+<div class="screen"><video id="video" autoplay muted playsinline hidden></video><div class="placeholder" id="placeholder"><b>Your camera view will appear here</b>Start the camera and hold one item in view.</div></div>
+<div class="controls"><button class="primary" id="start">Start live camera</button><button class="secondary" id="stop" disabled>Stop camera</button></div>
+<p class="hint">Allow camera access when your browser asks. Keep the item centred and use good lighting. Camera frames are sent for classification and are not saved by this website.</p>
+</div>
+<div class="panel result">
+<h2>LIVE AI RESULT</h2><div class="category" id="category">Waiting for camera</div><div class="confidence" id="confidence">No detection yet</div><div class="bar"><span id="bar"></span></div>
+<div class="guidance"><b>Disposal guidance</b><p id="guidance">Start the camera to receive recycling guidance for the item in view.</p></div>
+<div class="status" id="status"><strong>System:</strong> Checking model availability…</div>
+</div>
+</section><div class="footer">Live frame analysis · MobileNetV3-Small · Camera access stays under your control</div>
+</main>
+<script>
+const video=document.getElementById('video'), startBtn=document.getElementById('start'),stopBtn=document.getElementById('stop');
+const dot=document.getElementById('dot'),liveText=document.getElementById('liveText'),placeholder=document.getElementById('placeholder');
+const category=document.getElementById('category'),confidence=document.getElementById('confidence'),bar=document.getElementById('bar'),guidance=document.getElementById('guidance'),statusBox=document.getElementById('status');
+let stream=null,timer=null,busy=false,lastLabel='';
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+function setStatus(msg){statusBox.innerHTML='<strong>System:</strong> '+msg;}
+async function checkHealth(){try{const r=await fetch('/health');const d=await r.json();if(d.model_loaded)setStatus('AI model ready. Start the camera.');else if(d.model_error)setStatus('Model error: '+d.model_error);else setStatus('AI model is loading. This can take a minute on first start.');}catch(e){setStatus('Connecting to the AI service…');}}
+async function startCamera(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus('Camera access requires a secure HTTPS browser.');return;}
+ try{
+  startBtn.disabled=true;setStatus('Requesting camera permission…');
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}},audio:false});
+  video.srcObject=stream;video.hidden=false;placeholder.hidden=true;
+  await video.play();dot.classList.add('on');liveText.textContent='LIVE';stopBtn.disabled=false;
+  setStatus('Camera active. Analysing live frames…');timer=setInterval(analyseFrame,1400);analyseFrame();
+ }catch(e){startBtn.disabled=false;setStatus(e.name==='NotAllowedError'?'Camera permission was denied. Allow camera access in browser settings.':'Could not start camera: '+e.message);}
+}
+async function analyseFrame(){
+ if(!stream||busy||video.readyState<2)return;busy=true;
+ try{
+  const w=Math.min(video.videoWidth||640,640),h=Math.round(w*(video.videoHeight/video.videoWidth));
+  canvas.width=w;canvas.height=h;ctx.drawImage(video,0,0,w,h);
+  const image=canvas.toDataURL('image/jpeg',0.68);
+  const response=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image})});
+  const data=await response.json();
+  if(!response.ok){setStatus(data.error||'Waiting for model…');return;}
+  const label=String(data.prediction||'Unknown');
+  category.textContent=label;confidence.textContent=(data.confidence_percent??0)+'% confidence';
+  bar.style.width=Math.max(0,Math.min(100,Number(data.confidence_percent)||0))+'%';
+  guidance.textContent=data.sorting_guidance||'Check local recycling guidance.';
+  setStatus('Live detection active · '+(data.inference_ms??'—')+' ms per frame');
+  lastLabel=label;
+ }catch(e){setStatus('Connection issue. Retrying live analysis…');}
+ finally{busy=false;}
+}
+function stopCamera(){
+ if(timer){clearInterval(timer);timer=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+ video.srcObject=null;video.hidden=true;placeholder.hidden=false;dot.classList.remove('on');liveText.textContent='Camera off';
+ startBtn.disabled=false;stopBtn.disabled=true;category.textContent='Camera stopped';confidence.textContent='No live detection';bar.style.width='0%';
+}
+startBtn.addEventListener('click',startCamera);stopBtn.addEventListener('click',stopCamera);
+window.addEventListener('pagehide',stopCamera);checkHealth();
+</script></body></html>
