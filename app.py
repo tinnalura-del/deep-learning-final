@@ -61,17 +61,18 @@ def start_model_loader():
         ).start()
 
 
-# Start loading at process startup, without delaying the homepage.
-start_model_loader()
-
-
+# Start loading from a request handled inside the Gunicorn worker process.
+# Starting a thread while Gunicorn imports this module can happen before worker
+# fork; that thread would not exist in the worker that handles predictions.
 @app.get("/")
 def index():
+    start_model_loader()
     return render_template("index.html")
 
 
 @app.get("/health")
 def health():
+    start_model_loader()
     with model_lock:
         ready = sorter is not None
         loading = model_loading
