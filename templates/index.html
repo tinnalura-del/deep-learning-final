@@ -15,7 +15,7 @@ button.alt{background:#e5efe8;color:#17452e}button:disabled{opacity:.45}
 .row{display:grid;grid-template-columns:90px 1fr 55px;gap:9px;align-items:center;margin:9px 0;font-size:14px}
 .note{color:#627067;font-size:14px;line-height:1.5}
 </style></head><body><main>
-<header><h1>♻️ Recycling Sorter</h1><p>Live camera waste identification using your trained ResNet-18 model</p></header>
+<header><h1>♻️ Recycling Sorter</h1><p>Live camera waste identification using your trained MobileNetV3-Small model</p></header>
 <section class="card"><h2>1. Capture a waste item</h2><p class="note">Show one item clearly in good lighting.</p>
 <div class="stage"><video id="video" autoplay playsinline muted></video><img id="photo" alt="Captured waste item"><div id="placeholder" class="placeholder">Camera is off<br>Press Start camera</div></div>
 <canvas id="canvas" hidden></canvas><br>
@@ -25,7 +25,7 @@ button.alt{background:#e5efe8;color:#17452e}button:disabled{opacity:.45}
 <section id="result" class="card"><h2>2. Model prediction</h2><div id="prediction" class="prediction"></div>
 <p><b id="confidence"></b></p><p><b>Suggested sorting:</b> <span id="guidance"></span></p>
 <p class="note">Model inference: <span id="latency"></span> ms on server CPU.</p><h3>Class probabilities</h3><div id="scores"></div></section>
-<section class="card"><h3>About this prototype</h3><p class="note">The camera captures one still image and sends it to Flask, which runs your trained ResNet-18 checkpoint. It predicts one class for the whole image; it does not detect multiple objects or physically move waste. Follow your local council's recycling rules.</p></section>
+<section class="card"><h3>About this prototype</h3><p class="note">The camera captures one still image and sends it to Flask, which runs your trained MobileNetV3-Small checkpoint. It predicts one class for the whole image; it does not detect multiple objects or physically move waste. Follow your local council's recycling rules.</p></section>
 </main>
 <script>
 const v=document.getElementById('video'),p=document.getElementById('photo'),c=document.getElementById('canvas');
@@ -44,7 +44,7 @@ const scale=Math.min(1,1280/v.videoWidth);c.width=Math.round(v.videoWidth*scale)
 c.getContext('2d').drawImage(v,0,0,c.width,c.height);dataUrl=c.toDataURL('image/jpeg',.82);p.src=dataUrl;
 v.style.display='none';p.style.display='block';el('capture').disabled=true;el('retake').disabled=false;el('identify').disabled=false;say('Image captured. Press Identify waste.')};
 el('retake').onclick=()=>{dataUrl=null;live();el('capture').disabled=false;el('retake').disabled=true;el('identify').disabled=true;el('result').style.display='none';say('Ready to capture again.')};
-el('identify').onclick=async()=>{if(!dataUrl)return;el('identify').disabled=true;say('Sending image to your trained ResNet-18 model…');
+el('identify').onclick=async()=>{if(!dataUrl)return;el('identify').disabled=true;say('Sending image to your trained MobileNetV3-Small model…');
 try{const r=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:dataUrl})});
 const d=await r.json();if(!r.ok)throw Error(d.error||'Prediction failed');
 el('prediction').textContent=d.prediction;el('confidence').textContent='Confidence: '+d.confidence_percent.toFixed(2)+'%';
