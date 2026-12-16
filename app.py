@@ -8,7 +8,7 @@ from flask import Flask, jsonify, render_template, request
 from inference import RecyclingSorter
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "model" / "recycling_sorter_resnet18_best.pth"
+MODEL_PATH = BASE_DIR / "model" / "recycling_sorter_mobilenetv3_small.pth"
 
 app = Flask(__name__)
 # Base64 adds overhead, so allow enough room for an image up to 8 MB.
@@ -31,7 +31,7 @@ def health():
     return jsonify({
         "status": "ok",
         "model_loaded": sorter is not None,
-        "architecture": "resnet18",
+        "architecture": "mobilenet_v3_small",
         "device": str(sorter.device),
     })
 
