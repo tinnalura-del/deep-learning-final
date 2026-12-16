@@ -81,11 +81,14 @@ class RecyclingSorter:
         start = time.perf_counter()
         with torch.inference_mode():
             probs = F.softmax(self.model(tensor), dim=1)[0].cpu()
-        idx = int(torch.argmax(probs).item())
+        values, indices = torch.topk(probs, k=min(3, len(self.class_names)))
+        idx = int(indices[0].item())
         label = str(self.class_names[idx])
         return {
             "prediction":label,
             "confidence_percent":round(float(probs[idx])*100,1),
+            "alternatives":[{"class":str(self.class_names[int(i)]),"confidence_percent":round(float(v)*100,1)} for v,i in zip(values,indices)],
+            "confidence_note":("Low-confidence result — reposition the item, improve lighting, and try again." if float(probs[idx]) < 0.55 else "Prediction confidence is a model score, not a guarantee of correct sorting."),
             "sorting_guidance":self.guidance.get(label.lower(),"Check local recycling guidance."),
             "inference_ms":round((time.perf_counter()-start)*1000,1)
         }
