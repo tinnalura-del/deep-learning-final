@@ -16,12 +16,11 @@ app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 app.logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
 
-# Start the web server without waiting for PyTorch and the checkpoint to load.
-# The model is imported and loaded once in a background thread.
 sorter = None
 model_loading = False
 model_error = None
-model_lock = threading.Lock()
+model_lock = threading.RLock()
+model_ready = threading.Event()
 
 
 def load_model_in_background():
@@ -30,6 +29,8 @@ def load_model_in_background():
         if sorter is not None or model_loading:
             return
         model_loading = True
+        model_error = None
+        model_ready.clear()
 
     try:
         app.logger.info("Starting background load of MobileNetV3-Small model.")
@@ -46,14 +47,22 @@ def load_model_in_background():
     finally:
         with model_lock:
             model_loading = False
+            model_ready.set()
 
 
-model_loader_thread = threading.Thread(
-    target=load_model_in_background,
-    name="model-loader",
-    daemon=True,
-)
-model_loader_thread.start()
+def start_model_loader():
+    with model_lock:
+        should_start = sorter is None and not model_loading
+    if should_start:
+        threading.Thread(
+            target=load_model_in_background,
+            name="model-loader",
+            daemon=True,
+        ).start()
+
+
+# Start loading at process startup, without delaying the homepage.
+start_model_loader()
 
 
 @app.get("/")
@@ -67,32 +76,39 @@ def health():
         ready = sorter is not None
         loading = model_loading
         error = model_error
+        device = str(sorter.device) if ready else None
     return jsonify({
         "status": "ok",
         "model_loaded": ready,
         "model_loading": loading,
         "model_error": error,
         "architecture": "mobilenet_v3_small",
-        "device": str(sorter.device) if ready else None,
+        "device": device,
     })
 
 
 @app.post("/predict")
 def predict():
+    # A prediction request can arrive while the model is still loading.
+    # Wait for completion rather than immediately returning a misleading 503.
+    start_model_loader()
+    model_ready.wait(timeout=45)
+
     with model_lock:
         current_sorter = sorter
         loading = model_loading
         error = model_error
 
     if current_sorter is None:
-        if loading:
-            return jsonify({
-                "error": "The recycling model is still starting. Please try again in about a minute."
-            }), 503
-        return jsonify({
-            "error": "The recycling model is not ready. Please try again later.",
-            "detail": error,
-        }), 503
+        message = (
+            "The recycling model is still starting. Please try again shortly."
+            if loading
+            else "The recycling model could not be loaded."
+        )
+        response = {"error": message}
+        if error:
+            response["detail"] = error
+        return jsonify(response), 503
 
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
